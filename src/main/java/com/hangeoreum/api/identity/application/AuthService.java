@@ -31,6 +31,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -222,7 +224,7 @@ public class AuthService {
         User user = userRepository.findById(stored.getUserId())
                 .filter(User::isActive)
                 .orElseThrow(() -> ApiException.unauthorized("User not found"));
-        return issueTokens(user);
+        return issueTokens(user, stored.getFamilyId());
     }
 
     @Transactional
@@ -230,16 +232,25 @@ public class AuthService {
         if (rawRefreshToken == null) {
             return;
         }
-        refreshTokenRepository.findByTokenHash(hash(rawRefreshToken)).ifPresent(RefreshToken::revoke);
+        findRefreshForUpdate(rawRefreshToken).ifPresent(stored ->
+                refreshTokenRepository.revokeFamily(stored.getFamilyId(), Instant.now()));
+    }
+
+    private Optional<RefreshToken> findRefreshForUpdate(String raw) {
+        String tokenHash = hash(raw);
+        // ponytail: serialize auth per user using the existing stable row; add a family lock row only if contention warrants it.
+        return refreshTokenRepository.findUserIdByTokenHash(tokenHash)
+                .flatMap(userRepository::findByIdForUpdate)
+                .flatMap(user -> refreshTokenRepository.findByTokenHashForUpdate(tokenHash));
     }
 
     private RefreshToken findUsable(String raw) {
         if (raw == null) {
             throw ApiException.unauthorized("Refresh token missing");
         }
-        RefreshToken stored = refreshTokenRepository.findByTokenHashForUpdate(hash(raw))
+        RefreshToken stored = findRefreshForUpdate(raw)
                 .orElseThrow(() -> ApiException.unauthorized("Invalid refresh token"));
-        if (stored.isReusedAt(Instant.now())) {
+        if (stored.isReusedAt(Instant.now()) && refreshTokenRepository.existsByFamilyIdAndRevokedFalse(stored.getFamilyId())) {
             // a rotated token came back: it was copied, and we cannot tell which side is the thief
             log.warn("Refresh token reuse detected for user {}; revoking all sessions", stored.getUserId());
             refreshTokenRepository.revokeAllForUser(stored.getUserId(), Instant.now());
@@ -251,10 +262,14 @@ public class AuthService {
     }
 
     public TokenPair issueTokens(User user) {
+        return issueTokens(user, UUID.randomUUID());
+    }
+
+    private TokenPair issueTokens(User user, UUID familyId) {
         String access = jwtService.createAccessToken(user.getId(), user.getRole().name());
         String raw = randomToken();
         refreshTokenRepository.save(RefreshToken.issue(user.getId(), hash(raw),
-                Instant.now().plus(Duration.ofDays(refreshDays))));
+                Instant.now().plus(Duration.ofDays(refreshDays)), familyId));
         return new TokenPair(access, raw, user);
     }
 

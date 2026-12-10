@@ -259,7 +259,8 @@ public class LearningService {
         if (exercises.size() > LessonSession.MAX_EXERCISES) throw ApiException.badRequest("Too many snapshot exercises");
         List<LessonSession.ExerciseSnapshot> snapshot = exercises.stream()
                 .map(exercise -> new LessonSession.ExerciseSnapshot(exercise.getId(), exercise.getKind(),
-                        exercise.getPosition(), snapshotContext(exercise))).toList();
+                        exercise.getPosition(), snapshotContext(exercise),
+                        LessonGrading.answerKey(exercise.getKind(), objectMapper.readTree(exercise.getPayload())))).toList();
         UUID courseId = unitRepository.findById(lesson.getUnitId()).orElseThrow(() -> ApiException.notFound("Unit")).getCourseId();
         int created = sessionRepository.claim(sessionId, userId, lessonId, courseId, lesson.getTitle(),
                 lesson.getType().name(), writeValue(snapshot), Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MICROS));
@@ -345,9 +346,32 @@ public class LearningService {
     public record CompletionStatus(String status, CompleteResult result) {}
 
     @Transactional
-    public CompletionAccepted completeLesson(UUID userId, UUID lessonId, UUID attemptId, short score, short accuracy) {
+    public CompletionAccepted completeLesson(UUID userId, UUID lessonId, UUID attemptId, List<LessonGrading.Answer> answers) {
         Lesson lesson = requireLessonAccess(userId, lessonId);
-        UUID receiptId = attemptId == null ? UUID.randomUUID() : attemptId;
+        UUID receiptId = Objects.requireNonNull(attemptId);
+        var previous = attemptRepository.findById(receiptId);
+        if (previous.isPresent()) {
+            var receipt = previous.get();
+            if (!receipt.getUserId().equals(userId) || !receipt.getLessonId().equals(lessonId)) {
+                throw ApiException.conflict("Completion receipt does not match this request");
+            }
+            return new CompletionAccepted(receiptId, receipt.getCreatedAt(), receipt.isCompleted() ? "COMPLETED" : "PENDING");
+        }
+        if (lesson.getType() != LessonType.STORY && (answers == null || answers.isEmpty())) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "LESSON_RESTART_REQUIRED", "Restart this lesson to submit exercise answers");
+        }
+        // Tracking is best effort: a lost start can be recreated inside this transaction.
+        startSession(userId, lessonId, receiptId);
+        var session = sessionRepository.findById(receiptId).orElseThrow();
+        if (session.getLessonType() != lesson.getType()
+                || session.getExercises().stream().anyMatch(exercise -> exercise.answerKey() == null)) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "LESSON_RESTART_REQUIRED", "Restart this lesson to use the current exercises");
+        }
+        var grade = session.getLessonType() == LessonType.STORY
+                ? new LessonGrading.Grade((short) 100, (short) 100)
+                : LessonGrading.grade(session.getExercises(), answers);
+        short score = grade.score();
+        short accuracy = grade.accuracy();
         if (attemptRepository.claim(receiptId, userId, lessonId, score, accuracy) == 0) {
             LessonAttempt receipt = attemptRepository.findById(receiptId)
                     .orElseThrow(() -> ApiException.conflict("Completion receipt is being processed"));

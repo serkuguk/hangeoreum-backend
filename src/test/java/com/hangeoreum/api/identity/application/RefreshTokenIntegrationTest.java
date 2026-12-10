@@ -99,6 +99,19 @@ class RefreshTokenIntegrationTest {
     }
 
     @Test
+    void logoutWithRotatedCookieRevokesSuccessorAndKeepsOtherSession() throws Exception {
+        User user = newUser();
+        String original = auth.issueTokens(user).refreshToken();
+        String other = auth.issueTokens(user).refreshToken();
+        String successor = auth.refresh(original).refreshToken();
+
+        mvc.perform(post("/api/v1/auth/logout").cookie(new Cookie("refresh_token", original)))
+                .andExpect(status().isNoContent());
+        refresh(successor, 401);
+        refresh(other, 200);
+    }
+
+    @Test
     void missingUnknownExpiredRevokedAndInactiveTokensAreUnauthorized() throws Exception {
         mvc.perform(post("/api/v1/auth/refresh")).andExpect(status().isUnauthorized());
         refresh("unknown", 401);

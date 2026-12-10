@@ -151,7 +151,9 @@ public class LearningQueryService {
         var gaps = lessonExerciseResultRepository.sequenceGaps(sessionId).stream()
                 .map(gap -> new SequenceGap(gap.getFirstSequence(), gap.getLastSequence())).toList();
         long incorrect = metadata.savedAnswers() - (counts == null ? 0 : counts.getCorrect());
-        return new SessionDetail(metadata, snapshot, results, incorrect,
+        var monitoredExercises = snapshot.stream().map(exercise -> new MonitoredExercise(
+                exercise.exerciseId(), exercise.kind(), exercise.position(), exercise.context())).toList();
+        return new SessionDetail(metadata, monitoredExercises, results, incorrect,
                 metadata.savedAnswers() == 0 ? null : (double) incorrect / metadata.savedAnswers(),
                 withoutSavedCorrect, gaps, COVERAGE);
     }
@@ -205,7 +207,8 @@ public class LearningQueryService {
     public record ExerciseResultRow(UUID id, int sequence, UUID exerciseId, ExerciseKind kind, String context,
                                     boolean correct, String expected, Integer mistakes, Instant receivedAt, String source) {}
     public record SequenceGap(int firstSequence, int lastSequence) {}
-    public record SessionDetail(SessionRow session, List<LessonSession.ExerciseSnapshot> exercises,
+    public record MonitoredExercise(UUID exerciseId, ExerciseKind kind, int position, String context) {}
+    public record SessionDetail(SessionRow session, List<MonitoredExercise> exercises,
                                 Page<ExerciseResultRow> results, long observedIncorrectCount, Double observedIncorrectRatio,
                                 List<UUID> exercisesWithoutSavedCorrect, List<SequenceGap> sequenceGaps, String coverage) {}
 }

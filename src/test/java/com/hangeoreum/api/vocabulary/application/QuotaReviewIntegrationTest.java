@@ -107,13 +107,16 @@ class QuotaReviewIntegrationTest {
     void oneRemainingLessonIsReservedAtomicallyAndReceiptReplayAndXpDoNotReserveAgain() throws Exception {
         UUID user = user(jdbc);
         UUID lesson = publishedLesson(jdbc);
+        UUID exerciseId = UUID.randomUUID();
+        jdbc.update("insert into exercises(id,lesson_id,position,kind,payload) values (?,?,0,'TYPE_WORD','{\"answer\":\"안녕\"}')", exerciseId, lesson);
+        var answers = List.of(new com.hangeoreum.api.learning.domain.LessonGrading.Answer(exerciseId, List.of("안녕")));
         UUID firstAttempt = UUID.randomUUID();
         UUID secondAttempt = UUID.randomUUID();
         assertEquals(List.of("LIMIT_REACHED", "OK"), race(
-                () -> learning.completeLesson(user, lesson, firstAttempt, (short) 100, (short) 100),
-                () -> learning.completeLesson(user, lesson, secondAttempt, (short) 100, (short) 100)));
+                () -> learning.completeLesson(user, lesson, firstAttempt, answers),
+                () -> learning.completeLesson(user, lesson, secondAttempt, answers)));
         UUID accepted = jdbc.queryForObject("select id from lesson_attempts where user_id = ?", UUID.class, user);
-        assertEquals(accepted, learning.completeLesson(user, lesson, accepted, (short) 100, (short) 100).attemptId());
+        assertEquals(accepted, learning.completeLesson(user, lesson, accepted, answers).attemptId());
         UUID grantKey = UUID.randomUUID();
         xp.grant(user, 10, XpSource.LESSON, lesson, grantKey);
         xp.grant(user, 10, XpSource.LESSON, lesson, grantKey);

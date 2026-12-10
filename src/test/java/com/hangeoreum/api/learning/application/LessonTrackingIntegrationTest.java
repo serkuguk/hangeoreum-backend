@@ -32,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,7 +66,6 @@ class LessonTrackingIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired LearningService learning;
     @Autowired com.hangeoreum.api.learning.infrastructure.LessonAttemptRepository attempts;
-    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean LessonSessionRepository trackingStore;
     @MockitoBean OutboxDispatcher dispatcher;
 
     @Test
@@ -179,17 +179,26 @@ class LessonTrackingIntegrationTest {
     }
 
     @Test
-    void completeAndStatusIgnoreMissingOrBrokenTrackingAndLateResultsHaveNoCompletionEffects() throws Exception {
+    void completionChecksAnswersAndLateTelemetryCannotChangeTheReceipt() throws Exception {
         Fixture f = fixture(); UUID attemptId = UUID.randomUUID();
         String completeUrl = "/api/v1/lessons/" + f.lessonId() + "/complete";
-        org.mockito.Mockito.doThrow(new IllegalStateException("tracking unavailable")).when(trackingStore).findById(org.mockito.ArgumentMatchers.any());
-        try {
-            send(f.userId(), completeUrl, "{\"attemptId\":\"" + attemptId + "\",\"score\":80,\"accuracy\":90}")
-                    .andExpect(status().isAccepted());
-            mvc.perform(get("/api/v1/lessons/attempts/" + attemptId).with(jwt().jwt(token -> token.subject(f.userId().toString()))))
-                    .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
-        } finally { org.mockito.Mockito.reset(trackingStore); }
+        String legacy = "{\"attemptId\":\"" + attemptId + "\",\"score\":100,\"accuracy\":100}";
+        send(f.userId(), completeUrl, legacy).andExpect(status().isConflict());
+        assertEquals(0, count("select count(*) from lesson_attempts where id=?", attemptId));
+        jdbc.update("update exercises set kind='TYPE_WORD',payload='{\"answer\":\"안녕\"}' where id=?", f.exerciseId());
         send(f.userId(), f.startUrl(), start(attemptId)).andExpect(status().isCreated());
+        var wrong = new com.hangeoreum.api.learning.domain.LessonGrading.Answer(f.exerciseId(), List.of("wrong"));
+        var correct = new com.hangeoreum.api.learning.domain.LessonGrading.Answer(f.exerciseId(), List.of("안녕"));
+        String incomplete = mapper.writeValueAsString(Map.of("attemptId", attemptId, "answers", List.of(wrong)));
+        send(f.userId(), completeUrl, incomplete).andExpect(status().isBadRequest());
+        String valid = mapper.writeValueAsString(Map.of("attemptId", attemptId, "score", 100, "accuracy", 100, "answers", List.of(wrong, correct)));
+        send(f.userId(), completeUrl, valid).andExpect(status().isAccepted());
+        send(f.userId(), completeUrl, legacy).andExpect(status().isAccepted());
+        var graded = attempts.findById(attemptId).orElseThrow();
+        assertEquals(0, graded.getScore());
+        assertEquals(50, graded.getAccuracy());
+        mvc.perform(get("/api/v1/lessons/attempts/" + attemptId).with(jwt().jwt(token -> token.subject(f.userId().toString()))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("PENDING"));
         UUID admin = user();
         jdbc.update("update users set role='ADMIN' where id=?", admin);
         String monitor = "/api/v1/admin/users/" + f.userId() + "/monitoring";

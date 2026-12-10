@@ -73,11 +73,16 @@ public class LessonSession {
         if (receivedAt.isAfter(lastReceivedAt)) lastReceivedAt = receivedAt;
     }
 
-    public record ExerciseSnapshot(UUID exerciseId, ExerciseKind kind, int position, String context) {
+    public record ExerciseSnapshot(UUID exerciseId, ExerciseKind kind, int position, String context, List<String> answerKey) {
+        public ExerciseSnapshot(UUID exerciseId, ExerciseKind kind, int position, String context) {
+            this(exerciseId, kind, position, context, null);
+        }
+
         public ExerciseSnapshot {
             Objects.requireNonNull(exerciseId);
             Objects.requireNonNull(kind);
             Objects.requireNonNull(context);
+            if (answerKey != null) answerKey = List.copyOf(answerKey);
             if (position < 0) throw new IllegalArgumentException("Snapshot position must be nonnegative");
             if (context.length() > MAX_CONTEXT_LENGTH) throw new IllegalArgumentException("Exercise context is too long");
         }

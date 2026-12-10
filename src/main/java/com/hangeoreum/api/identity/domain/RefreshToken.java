@@ -23,6 +23,8 @@ public class RefreshToken {
 
     private UUID userId;
 
+    private UUID familyId;
+
     private String tokenHash;
 
     private Instant expiresAt;
@@ -34,8 +36,13 @@ public class RefreshToken {
     private Instant createdAt = Instant.now();
 
     public static RefreshToken issue(UUID userId, String tokenHash, Instant expiresAt) {
+        return issue(userId, tokenHash, expiresAt, UUID.randomUUID());
+    }
+
+    public static RefreshToken issue(UUID userId, String tokenHash, Instant expiresAt, UUID familyId) {
         RefreshToken token = new RefreshToken();
         token.userId = userId;
+        token.familyId = familyId;
         token.tokenHash = tokenHash;
         token.expiresAt = expiresAt;
         return token;
