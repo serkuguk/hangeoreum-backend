@@ -20,9 +20,9 @@ Use the Maven wrapper (`./mvnw` in Git Bash, `mvnw.cmd` in cmd/PowerShell).
 ./mvnw clean package            # build the jar
 ```
 
-`spring-boot-docker-compose` is on the classpath (runtime, optional), so `spring-boot:run` / running the app locally will automatically bring up the `postgres` service defined in `compose.yaml` — no need to `docker compose up` manually.
+Spring's Docker Compose support is disabled (`spring.docker.compose.enabled=false`): start Postgres yourself (`docker compose up -d postgres` or `docker start hangeoreum-postgres`) before `spring-boot:run`.
 
-`compose.yaml` mounts `../docs/plan/database/schema.sql` (path relative to this module) as the Postgres init script — that file, not a Flyway migration yet, is the current source of truth for the schema (36 tables). Flyway is a declared dependency but `src/main/resources/db/migration` doesn't exist yet; the plan is for `V1__init.sql` to be this same schema.sql.
+Flyway migrations in `src/main/resources/db/migration` are the only source of truth for the schema; Flyway builds it from `V1__init.sql` on an empty database. `../docs/plan/database/schema.sql` is design documentation and is not applied anywhere. `baseline-on-migrate` is off on purpose, so a non-empty database without Flyway history fails at startup instead of silently skipping migrations.
 
 `src/main/resources/application.properties` currently only sets `spring.application.name` — no datasource/JPA/security config exists yet. Don't assume any wiring beyond what's actually in that file.
 
