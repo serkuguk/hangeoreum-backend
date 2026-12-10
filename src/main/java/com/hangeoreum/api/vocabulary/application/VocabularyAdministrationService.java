@@ -40,11 +40,13 @@ public class VocabularyAdministrationService {
     @Transactional(readOnly = true)
     public PageResponse<WordDto> words(String search,
                                        UUID topicId,
+                                       boolean missingAudio,
+                                       boolean missingImage,
                                        int page,
                                        int size) {
         String pattern = (search == null || search.isBlank()) ? "%"
                 : "%" + search.trim().toLowerCase() + "%";
-        Page<Word> result = wordRepository.search(pattern, topicId,
+        Page<Word> result = wordRepository.search(pattern, topicId, missingAudio, missingImage,
                 PageRequest.of(page, size));
         return PageResponse.from(result.map(WordDto::from));
     }
@@ -53,6 +55,24 @@ public class VocabularyAdministrationService {
         Word word = Word.create(r.hangul(), r.romanization(), r.translation());
         applyWordFields(word, r);
         return WordDto.from(wordRepository.save(word));
+    }
+
+    public record ImportResult(int created, int skipped) {
+    }
+
+    /** Words whose hangul already exists (or repeats inside the file) are skipped, so re-importing a CSV is safe. */
+    public ImportResult importWords(List<WordRequest> requests) {
+        Set<String> seen = new java.util.HashSet<>(wordRepository.findExistingHangul(
+                requests.stream().map(WordRequest::hangul).toList()));
+        List<Word> created = new java.util.ArrayList<>();
+        for (WordRequest r : requests) {
+            if (!seen.add(r.hangul())) continue;
+            Word word = Word.create(r.hangul(), r.romanization(), r.translation());
+            applyWordFields(word, r);
+            created.add(word);
+        }
+        wordRepository.saveAll(created);
+        return new ImportResult(created.size(), requests.size() - created.size());
     }
 
     public WordDto updateWord(UUID id, @Valid WordRequest r) {

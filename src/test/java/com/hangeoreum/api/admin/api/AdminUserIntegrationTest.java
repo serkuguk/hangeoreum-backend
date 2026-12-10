@@ -86,7 +86,7 @@ class AdminUserIntegrationTest {
         mvc.perform(post("/api/v1/admin/notifications/broadcast")
                         .header("Authorization", bearer(targetTokens.accessToken()))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Editor notice\"}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/metrics").header("Authorization", bearer(targetTokens.accessToken())))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/users").header("Authorization", bearer(targetTokens.accessToken())))

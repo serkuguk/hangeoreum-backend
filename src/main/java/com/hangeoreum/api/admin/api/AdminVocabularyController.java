@@ -8,6 +8,7 @@ import com.hangeoreum.api.vocabulary.application.VocabularyAdministrationService
 import com.hangeoreum.api.shared.web.PageResponse;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -28,9 +29,16 @@ public class AdminVocabularyController {
     @GetMapping("/words")
     public PageResponse<WordDto> words(@RequestParam(required = false) String search,
                                        @RequestParam(required = false) UUID topicId,
+                                       @RequestParam(defaultValue = "false") boolean missingAudio,
+                                       @RequestParam(defaultValue = "false") boolean missingImage,
                                        @RequestParam(defaultValue = "0") @Min(0) int page,
                                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return service.words(search, topicId, page, size);
+        return service.words(search, topicId, missingAudio, missingImage, page, size);
+    }
+
+    @PostMapping("/words/import")
+    public ImportResult importWords(@RequestBody @Size(min = 1, max = 1000) List<@Valid WordRequest> r) {
+        return service.importWords(r);
     }
 
     @PostMapping("/words")

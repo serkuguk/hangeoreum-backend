@@ -15,8 +15,6 @@ import jakarta.validation.constraints.NotBlank;
 import com.hangeoreum.api.shared.web.PageResponse;
 import org.springframework.stereotype.Service;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.hangeoreum.api.learning.application.LearningQueryService;
@@ -41,16 +39,6 @@ public class UserAdministrationService {
 
     private final BillingService billingService;
     private final OutboxService outbox;
-
-    @Transactional(readOnly = true)
-    public PageResponse<UserDto> users(String search,
-                                       int page,
-                                       int size) {
-        String q = search == null ? "" : search.trim();
-        Page<User> result = userRepository.findByNameContainingIgnoreCaseOrEmailContainingIgnoreCase(
-                q, q, PageRequest.of(page, size));
-        return PageResponse.from(result.map(UserDto::from));
-    }
 
     public record PatchUserRequest(UserRole role, Boolean isActive) {
     }

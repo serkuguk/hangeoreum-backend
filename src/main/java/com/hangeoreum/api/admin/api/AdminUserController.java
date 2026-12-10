@@ -1,6 +1,10 @@
 package com.hangeoreum.api.admin.api;
 
+import com.hangeoreum.api.admin.application.AdminUserDirectoryService;
+import com.hangeoreum.api.admin.application.AdminUserDirectoryService.Filter;
+import com.hangeoreum.api.admin.application.AdminUserDirectoryService.UserRow;
 import com.hangeoreum.api.identity.application.UserDto;
+import com.hangeoreum.api.identity.domain.UserRole;
 import com.hangeoreum.api.shared.security.CurrentUser;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -23,12 +27,16 @@ import java.util.UUID;
 public class AdminUserController {
 
     private final UserAdministrationService service;
+    private final AdminUserDirectoryService directory;
 
     @GetMapping("/users")
-    public PageResponse<UserDto> users(@RequestParam(required = false) String search,
+    public PageResponse<UserRow> users(@RequestParam(required = false) String search,
+                                       @RequestParam(required = false) UserRole role,
+                                       @RequestParam(required = false) Boolean active,
+                                       @RequestParam(required = false) Boolean pro,
                                        @RequestParam(defaultValue = "0") @Min(0) int page,
                                        @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return service.users(search, page, size);
+        return directory.users(new Filter(search, role, active, pro), page, size);
     }
 
     @PatchMapping("/users/{id}")

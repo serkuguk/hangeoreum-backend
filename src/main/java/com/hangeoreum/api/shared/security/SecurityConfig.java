@@ -67,7 +67,7 @@ public class SecurityConfig {
                     "/api/v1/admin/courses/**", "/api/v1/admin/units/**",
                     "/api/v1/admin/lessons/**", "/api/v1/admin/alphabet/**",
                     "/api/v1/admin/speakers/**", "/api/v1/admin/clips/**",
-                    "/api/v1/admin/tips", "/api/v1/admin/notifications/broadcast")
+                    "/api/v1/admin/tips", "/api/v1/admin/reports/**")
                 .hasAnyRole("ADMIN", "EDITOR")
                 .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 .anyRequest().authenticated())

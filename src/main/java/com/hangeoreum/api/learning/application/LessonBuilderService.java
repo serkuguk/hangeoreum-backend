@@ -38,10 +38,10 @@ public class LessonBuilderService {
         }
     }
 
-    public record TipDto(UUID id, String title, String bodyMd,
+    public record TipDto(UUID id, UUID lessonId, String title, String bodyMd,
                          @com.fasterxml.jackson.annotation.JsonRawValue String examples) {
         static TipDto from(LearningTip t) {
-            return t == null ? null : new TipDto(t.getId(), t.getTitle(), t.getBodyMd(), t.getExamples());
+            return t == null ? null : new TipDto(t.getId(), t.getLessonId(), t.getTitle(), t.getBodyMd(), t.getExamples());
         }
     }
 

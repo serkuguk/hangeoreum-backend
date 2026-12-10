@@ -144,7 +144,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void requestBindingFailuresUseTheExistingInvalidInputContractBeforeCallingTheService() throws Exception {
         UserAdministrationService service = mock(UserAdministrationService.class);
-        MockMvc mvc = standaloneSetup(new AdminUserController(service))
+        MockMvc mvc = standaloneSetup(new AdminUserController(service, mock(com.hangeoreum.api.admin.application.AdminUserDirectoryService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         String base = "/api/v1/admin/users/" + UUID.randomUUID() + "/monitoring/history";
         for (String path : List.of(base, base + "?kind=sessions&page=invalid",
