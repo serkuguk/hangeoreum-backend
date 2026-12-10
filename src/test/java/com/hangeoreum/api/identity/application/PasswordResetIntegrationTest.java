@@ -33,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -174,7 +175,7 @@ class PasswordResetIntegrationTest {
 
     private String sentToken(int totalCalls) {
         var token = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(mailSender, times(totalCalls)).send(eq("reset@example.com"), token.capture());
+        verify(mailSender, timeout(5000).times(totalCalls)).send(eq("reset@example.com"), token.capture());
         return token.getAllValues().getLast();
     }
 

@@ -321,6 +321,8 @@ public class LearningService {
     @Transactional(readOnly = true)
     public LessonDto getLesson(UUID userId, UUID lessonId) {
         Lesson lesson = requireLessonAccess(userId, lessonId);
+        // shortcut: payloads carry the answer keys (the front grades for instant feedback), so a user can
+        // inflate only their own XP; move checking server-side once XP is competitive (leaderboard, rewards)
         List<ExerciseDto> exercises = exerciseRepository.findByLessonIdOrderByPositionAsc(lessonId).stream()
                 .map(e -> new ExerciseDto(e.getId(), e.getKind(), e.getPosition(), e.getPayload()))
                 .toList();

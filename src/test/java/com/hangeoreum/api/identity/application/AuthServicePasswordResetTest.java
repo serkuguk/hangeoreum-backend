@@ -25,11 +25,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -70,7 +73,7 @@ class AuthServicePasswordResetTest {
 
         verify(resetTokenRepository).invalidateUnusedForUser(any(), any());
         verify(resetTokenRepository).save(stored.capture());
-        verify(mailSender).send(any(), raw.capture());
+        verify(mailSender, timeout(5000)).send(any(), raw.capture());
         assertEquals(64, raw.getValue().length());
         assertEquals(AuthService.hash(raw.getValue()), stored.getValue().getTokenHash());
         assertNotEquals(raw.getValue(), stored.getValue().getTokenHash());
@@ -102,6 +105,26 @@ class AuthServicePasswordResetTest {
         doThrow(new IllegalStateException("smtp down")).when(mailSender).send(any(), any());
 
         assertDoesNotThrow(() -> authService.requestPasswordReset("user@example.com"));
+    }
+
+    @Test
+    void requestDoesNotWaitForSmtpSoTimingHidesRegisteredEmails() {
+        UUID userId = UUID.randomUUID();
+        User user = passwordUser(userId, "user@example.com");
+        when(userRepository.findPasswordResetAccountForUpdate("user@example.com")).thenReturn(Optional.of(user));
+        when(resetTokenRepository.findFirstByUserIdOrderByCreatedAtDesc(userId)).thenReturn(Optional.empty());
+        var smtp = new java.util.concurrent.CountDownLatch(1);
+        doAnswer(invocation -> {
+            smtp.await();
+            return null;
+        }).when(mailSender).send(any(), any());
+
+        try {
+            assertTimeoutPreemptively(Duration.ofSeconds(2), () -> authService.requestPasswordReset("user@example.com"));
+            verify(mailSender, timeout(5000)).send(any(), any());
+        } finally {
+            smtp.countDown();
+        }
     }
 
     @Test

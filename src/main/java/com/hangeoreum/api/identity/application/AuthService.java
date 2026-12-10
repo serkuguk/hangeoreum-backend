@@ -105,12 +105,19 @@ public class AuthService {
     private void sendEmailVerificationAfterCommit(User user) {
         String email = user.getEmail();
         String token = jwtService.createEmailVerificationToken(user.getId(), passwordFingerprint(user));
-        // off the request thread: a synchronous SMTP call would make "mail sent" slower than "already registered"
+        sendMailAfterCommit(() -> passwordResetMailSender.sendEmailVerification(email, token), "Email verification");
+    }
+
+    /**
+     * Off the request thread: a synchronous SMTP call would make the response for a registered
+     * address measurably slower than for an unknown one, revealing which emails have accounts.
+     */
+    private static void sendMailAfterCommit(Runnable send, String what) {
         afterCommit(() -> java.util.concurrent.CompletableFuture.runAsync(() -> {
             try {
-                passwordResetMailSender.sendEmailVerification(email, token);
+                send.run();
             } catch (RuntimeException exception) {
-                log.warn("Email verification delivery failed");
+                log.warn("{} delivery failed", what);
             }
         }));
     }
@@ -174,19 +181,9 @@ public class AuthService {
             passwordResetTokenRepository.invalidateUnusedForUser(user.getId(), now);
             String rawToken = randomToken();
             passwordResetTokenRepository.save(PasswordResetToken.issue(user.getId(), hash(rawToken), now.plus(RESET_TTL)));
-            sendPasswordResetAfterCommit(user.getEmail(), rawToken);
+            String to = user.getEmail();
+            sendMailAfterCommit(() -> passwordResetMailSender.send(to, rawToken), "Password reset email");
         });
-    }
-
-    private void sendPasswordResetAfterCommit(String email, String rawToken) {
-        Runnable send = () -> {
-            try {
-                passwordResetMailSender.send(email, rawToken);
-            } catch (RuntimeException exception) {
-                log.warn("Password reset email delivery failed");
-            }
-        };
-        afterCommit(send);
     }
 
     private static void afterCommit(Runnable action) {
